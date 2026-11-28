@@ -1,6 +1,6 @@
 # Guide d'administration
 
-*Portunia Gate 0.52.0 · Portunia 0.94.0 · Mise à jour : 14 novembre 2026*
+*Portunia Gate 0.59.0 · Portunia 0.99.0 · Mise à jour : 28 novembre 2026*
 
 > Le guide d'utilisation de Portunia est dans [Portunia-releases](https://github.com/jpiperault/Portunia-releases/blob/main/docs/guide-utilisation.md). English version: [administration guide](administration-guide.md).
 
@@ -326,7 +326,9 @@ sudo portunia-gate rdp show
 -   **Sessions web** (Gate 0.35, Portunia 0.74) : chaque compte a une session par serveur web dans *Audit › Sessions* (type `web`), ouverte à la première requête et fermée après 15 minutes sans requête. **Actions** affiche son journal signé : pages, envois (formulaires, modifications), WebSocket et usages du coffre, avec chemin et statut, à filtrer et à chercher ; jamais ce qui est saisi. Journal : `web.session_ouverte`, `web.session_fermee`.
 -   Le certificat d'un serveur HTTPS est vérifié par son empreinte, gardée à la première connexion, comme pour le Bureau à distance.
 -   **Depuis Portunia** : le serveur s'ouvre dans une fenêtre dédiée, à travers un relais local vers la Gate ; la session web dure 8 heures.
--   **Depuis le portail web** : dans un onglet, à l'adresse `/web/<nom>/`. Un navigateur a **une interface web à la fois** : en ouvrir une seconde remplace la première. L'application partage l'adresse du portail : ne publiez sur le portail que des applications de confiance.
+-   **Depuis le portail web** : dans un onglet, à l'adresse `/web/<nom>/`. Un navigateur a **une interface web à la fois** : en ouvrir une seconde remplace la première. Sans domaine des interfaces web (ci-dessous), l'application partage l'adresse du portail : ne publiez alors sur le portail que des applications de confiance.
+-   **Un hôte par interface** (Gate 0.59, Portunia 0.99) : Administrer › Portail web › **Interfaces web**, *Domaine des interfaces web* (et *Domaine sur l'entrée interne* si elle est ouverte). Chaque interface s'ouvre alors sur son propre hôte, `<nom>-<début de son identifiant>.<domaine>` (par exemple `vcenter-3f9a1c2e.web.exemple.fr`) : une application ne peut lire ni la session du portail, ni celle d'une autre application, et plusieurs interfaces restent ouvertes en même temps. Rien du portail n'est servi sur ces hôtes ; la session d'une interface suit celle du portail qui l'a ouverte (déconnexion, expiration, inactivité). Il faut auparavant : un **nom générique dans le DNS** (`*.web.exemple.fr`) qui mène au portail, et un **certificat générique** pour ce nom sur le portail (Let's Encrypt : vérification DNS-01 seulement ; certificat de votre PKI sinon). Derrière Cloudflare, le certificat gratuit ne couvre qu'un niveau de sous-domaine : donnez la zone elle-même comme domaine (`exemple.fr`, hôtes `vcenter-3f9a1c2e.exemple.fr`) et ajoutez au tunnel une route générique vers le même service que le portail. Domaine vide : retour à `/web/<nom>/`.
+-   **Envois croisés refusés** (Gate 0.59) : une écriture ou un WebSocket envoyé à une interface par une autre page (autre site, hôte voisin) est refusé et noté au journal (`web.envoi_croise`). Vaut aussi depuis Portunia.
 -   Les cookies de la Gate ne sont jamais transmis au serveur ; l'adresse du visiteur non plus (le serveur ne voit que la Gate). Les WebSocket de l'application (consoles, rafraîchissements) passent.
 
 ```
@@ -346,7 +348,8 @@ sudo portunia-gate target edit mail --web-login remplir                         
 -   **Les réseaux internes sont toujours refusés** : la Gate résout elle-même chaque nom et refuse les adresses de boucle locale, privées (10.x, 172.16–31.x, 192.168.x), de lien local, CGNAT, multicast. Sinon, la sortie web atteindrait les serveurs du réseau sans passer par leurs propres règles. Pour une application interne, créez une [interface web](#web).
 -   **Ce qui est noté** : une session `navigation` par ouverture dans *Audit › Sessions*, avec les 20 premiers sites ; au journal `navigation.ouverte`, `navigation.refusee` (premier refus d'un site, avec la raison) et `navigation.fermee` (durée, octets, les 100 sites les plus chargés). La Gate ne déchiffre pas le HTTPS : elle voit **les sites, pas les pages**. Ni l'image ni la frappe ne sont enregistrées.
 -   **Coupure** : couper la session (*Audit › En direct*), retirer la règle ou désactiver le compte ferme le navigateur dédié. Sans Portunia, il ne passe plus du tout : il ne repart jamais par la connexion directe du poste.
--   **Limites** : pas dans le portail web (il faut Portunia) ; seul TCP passe (HTTP/3 et WebRTC sont coupés hors du proxy) ; les pages s'exécutent sur le poste, comme dans un navigateur ordinaire ; pendant la navigation, le proxy local de Portunia (127.0.0.1, port tiré au hasard) est utilisable par les autres programmes de la même session Windows. 256 connexions ouvertes en même temps au plus.
+-   **Dans le portail web** (Gate 0.53, Portunia 0.95) : cochez **Aussi dans le portail web** dans le serveur, et la sortie s'ouvre aussi dans un onglet du portail, depuis n'importe quel ordinateur, sans Portunia. Un **Chromium sans écran tourne alors sur la Gate** et l'onglet reçoit l'image de la page (souris, clavier, barre d'adresse, copier-coller de texte). Ce Chromium tourne dans son propre service, sous un compte à part, **sans aucun réseau à lui** : il ne sort que par le même filtre, et ne voit ni les données ni la configuration de la Gate. Téléchargements et envois de fichiers sont refusés ; 5 navigateurs ouverts en même temps au plus. À activer une fois dans *Administrer › Portail web › Navigateur du portail* (Gate 0.55) : la Gate installe Chromium et ses programmes et démarre le service, l'avancement s'affiche ; ou sur la Gate : `sudo bash installer.sh navigateur`. Paquet Debian seulement, pas Docker. Une mise à jour de la Gate garde le navigateur complet. **Vidéo et son** (Gate 0.54) : l'écran du Chromium est encodé en H.264 et son son en Opus, décodés par l'onglet ; YouTube passe à 30 images par seconde avec le son, environ 3 Mbit/s en 720p. Sur la Gate, comptez environ 0,6 cœur par vidéo lue en 720p. Avec un navigateur ancien, l'onglet revient à des images de la page, sans le son.
+-   **Limites** : avec Portunia, seul TCP passe (HTTP/3 et WebRTC sont coupés hors du proxy) ; les pages s'exécutent sur le poste, comme dans un navigateur ordinaire ; pendant la navigation, le proxy local de Portunia (127.0.0.1, port tiré au hasard) est utilisable par les autres programmes de la même session Windows. 256 connexions ouvertes en même temps au plus.
 
 ```
 sudo portunia-gate target add internet --protocol sortie --folder Internet
@@ -439,8 +442,11 @@ Interfaces web (Gate 0.30) : bouton du serveur, puis l'application dans un nouve
 
 ### Mise en place
 
+> [!NOTE]
+> **Exposition en trois choix (Portunia 0.98)** — Administrer › Portail web › **Exposition** : **Depuis Internet** (tunnel Cloudflare : adresse, jeton du tunnel, puis « Appliquer et vérifier »), **Réseau interne seulement** (écoute HTTPS, adresse sur le réseau, certificat, puis « Appliquer ») ou **Avancé** (HTTPS direct, proxy ou WAF, relais en DMZ, entrée interne en plus de l'externe). Les étapes ci-dessous détaillent le choix « Depuis Internet ».
+
 1.  **Créer le tunnel** dans Cloudflare : **Networking › Tunnels › Create Tunnel**, un nom (ex. `portunia-gate`), puis copier la commande d'installation affichée, pour n'importe quel système. Elle contient le jeton ; ne pas l'exécuter.
-2.  **La donner à la Gate** : Administrer › **Portail web** › mode **Cloudflare**, coller la commande, **Enregistrer le jeton**. La Gate télécharge et lance `cloudflared` elle-même ; le tunnel passe à **Healthy** dans Cloudflare. Sans Portunia : `sudo bash installer.sh portail`.
+2.  **La donner à la Gate** : Administrer › **Portail web** › Exposition › **Depuis Internet**, coller la commande, **Enregistrer le jeton**. La Gate télécharge et lance `cloudflared` elle-même ; le tunnel passe à **Healthy** dans Cloudflare. Sans Portunia : `sudo bash installer.sh portail`.
 3.  **Version de cloudflared** (Gate 0.45) : la Gate la tient à jour. Toutes les 6 heures, elle consulte les versions de Cloudflare, vérifie l'empreinte (donnée deux fois par GitHub, elles doivent concorder), puis relance le tunnel sur la nouvelle version quand aucune session n'est ouverte ; après un jour d'attente, la nuit (3 h à 5 h) en prévenant les personnes connectées. La relance coupe les connexions de l'extérieur quelques secondes. Sous le tunnel, **Version de cloudflared** montre la version lancée et la dernière vérification ; **Mettre à jour automatiquement** peut être décoché (la Gate signale alors les nouvelles versions sans les installer) et **Mettre à jour maintenant** passe tout de suite à la dernière. En ligne de commande : `sudo portunia-gate portal tunnel-update` (`now`, `auto`, `manual`).
 4.  **Publier l'adresse** : dans le tunnel, onglet **Routes › Add route › Published application**. **Subdomain** et **Domain** (le *Full hostname*, ex. `acces.votre-domaine.fr`, est l'adresse publique), **Path** vide, **Service URL** `http://localhost:8445`, puis **Add route**. Jamais de route `ssh://` ou `rdp://` vers vos serveurs : elle contournerait la Gate.
 5.  **Vérifier** : adresse publique `https://` + Full hostname, **Enregistrer**, puis **Tester l'adresse publique**.
@@ -651,6 +657,9 @@ Procédure conseillée, à répéter d'abord sur une machine d'essai :
 
 ## 15\. Mettre à jour
 
+> [!WARNING]
+> **Version minimale** — Portunia 0.97 et suivants demandent une Gate **0.55 ou plus récente**. Avec une Gate plus ancienne, Portunia affiche « Cette Gate doit être mise à jour » et n'ouvre plus ses serveurs ; seule la mise à jour reste possible (État de la Gate, ou la commande ci-dessous). Mettez la Gate à jour avant Portunia.
+
 ```
 sudo bash installer.sh mise-a-jour       # paquet Debian
 sudo ./installer.sh mise-a-jour          # Docker, depuis le dossier du dépôt
@@ -825,6 +834,7 @@ sudo portunia-gate target add srv-paie --host 10.0.3.12 --protocol rdp --mode co
 sudo portunia-gate target add vcenter --host 10.0.4.10 --protocol https --folder Infrastructure   # interface web, mode enregistré (Gate 0.30)
 sudo portunia-gate target add internet --protocol sortie --domains "" --block-domains "" --ports "80,443"   # sortie web (Gate 0.48)
 sudo portunia-gate target edit internet --domains "microsoft.com, github.com"                       # filtre d'une sortie web
+sudo portunia-gate target edit internet --portal true                                               # aussi dans le portail web (Gate 0.53)
 sudo portunia-gate target add rds-02 --host 10.0.3.11 --port 3390 --protocol rdp --mode rebond --account "ACME\support"
 sudo portunia-gate target list
 sudo portunia-gate target edit web-01 --folder Prod --account root   # aussi --rename, --host, --port, --mode
@@ -882,6 +892,8 @@ sudo portunia-gate portal show                                 # mode, écoute H
 sudo portunia-gate portal expose cloudflare                    # entrée externe : cloudflare, direct, proxy, relay
 sudo portunia-gate portal expose --internal on --internal-networks 10.0.0.0/8,192.168.0.0/16   # entrée interne en plus
 sudo portunia-gate portal set --internal-url https://gate.lan:8446 --internal-code off         # adresse interne, code selon le compte
+sudo portunia-gate portal set --web-domain web.exemple.fr           # chaque interface web sur son propre hôte (Gate 0.59 ; *.web.exemple.fr dans le DNS et le certificat)
+sudo portunia-gate portal set --internal-web-domain web.gate.lan    # de même pour l'entrée interne ; valeur vide : retour à /web/<nom>
 sudo portunia-gate portal expose internal                      # pas d'entrée externe : interne seulement
 sudo portunia-gate portal expose proxy --trusted 10.0.5.10,10.0.5.11 --header X-Forwarded-For
 sudo portunia-gate portal https 8446                           # écoute HTTPS ; sans valeur, l'affiche ; --off la ferme

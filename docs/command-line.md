@@ -124,6 +124,23 @@ sudo portunia-gate sessions --server internet                   # one « navigat
 - Audit log: `navigation.ouverte`, `navigation.refusee` (first refusal of a site in the session, with the reason), `navigation.fermee` (duration, bytes, the 100 busiest sites with their connections and bytes). The session list shows the first 20 sites. Cutting the session (Audit › Live, `sessions cut`), removing the rule or disabling the account closes the browser.
 - 256 connections open at once per opening at most.
 
+#### From the web portal (0.53)
+
+A web egress can also open in a tab of the web portal, from any computer, without Portunia. A headless Chromium then runs on the Gate, and the tab receives the picture of the page (mouse, keyboard, address bar, copy and paste of text). Off by default, server by server; Debian package only (not Docker).
+
+```bash
+sudo bash installer.sh browser                      # installs Chromium and starts portunia-gate-navigateur
+sudo portunia-gate target edit internet --portal true   # this egress also opens in the portal
+sudo bash installer.sh browser off                  # stops the portal browser
+```
+
+- Chromium runs in its own service (`portunia-gate-navigateur`), under the account `_portunia_gate_nav`, **without any network of its own** (`PrivateNetwork`): its only way out is a local socket to the Gate (`/run/portunia-gate/sortie.sock`), which applies the same filter as above (domains, ports, internal networks refused, sites in the log). The Gate's data and configuration are invisible to it. Chromium keeps its own sandbox.
+- One Chromium per opening, in a fresh profile deleted at the end. Downloads and file sending are refused. Nothing is recorded: the log keeps the sites, as for Portunia.
+- **From Portunia (0.55)**: Administer › Web portal › Portal browser, « Install and start » or « Stop »: the Gate hands the request to its root update service, which installs a fixed list of Debian packages (chromium, xvfb, ffmpeg, pulseaudio) and starts or stops the service; the progress shows in Portunia and in the log (`navigateur.demande`, `navigateur.pret`, `navigateur.arrete`, `navigateur.echec`). After an update (from Portunia or `installer.sh update`), a portal browser already enabled gets the programs of the new version by itself.
+- The package keeps an up-to-date copy of the assistant in `/usr/lib/portunia-gate/installer.sh`; `installer.sh update` also replaces the copy it was run from.
+- **Video and sound (0.54)**: with Xvfb, ffmpeg and PulseAudio (installed by `installer.sh browser`), Chromium draws on a virtual screen that ffmpeg encodes in H.264, its sound in Opus; the tab decodes them (WebCodecs: recent Chrome, Edge, Safari, Firefox). YouTube plays at 30 frames per second with sound, about 3 Mbit/s for 720p (pictures of the page: about 20 Mbit/s, without sound). On the Gate, count roughly 0.6 core per video playing in 720p. Settings in `/etc/portunia-gate-navigateur.env`: `PORTUNIA_GATE_NAVIGATEUR_IMAGES` (frames per second, 30) and `PORTUNIA_GATE_NAVIGATEUR_DEBIT` (kbit/s, 3000). Without these programs, or with an older browser, the tab falls back to pictures of the page. While sound plays in a visible tab, the session does not close for inactivity.
+- 5 browsers open at once at most (`PORTUNIA_GATE_NAVIGATEURS_MAX` in `/etc/portunia-gate/portunia-gate.env`). The idle time and the end of the web session close the browser, like a terminal of the portal.
+
 ## Access rules
 
 ```bash
@@ -209,6 +226,8 @@ sudo portunia-gate portal expose cloudflare               # external entry: clou
 sudo portunia-gate portal expose --internal on            # internal entry as well (empty networks: private networks)
 sudo portunia-gate portal expose --internal-networks 10.0.0.0/8,192.168.10.0/24
 sudo portunia-gate portal set --internal-url https://gate.lan:8446 --internal-code off   # address on the network; code per account
+sudo portunia-gate portal set --web-domain web.example.com          # each web interface on its own host (needs *.web.example.com in DNS and in the certificate)
+sudo portunia-gate portal set --internal-web-domain web.gate.lan    # same, for the internal entry; empty value: back to /web/<name> on the portal
 sudo portunia-gate portal expose internal                 # no external entry: internal entry only
 sudo portunia-gate portal expose proxy --trusted 10.0.5.10,10.0.5.11 --header X-Forwarded-For
 sudo portunia-gate portal tunnel -                        # Cloudflare tunnel token read on standard input; --remove stops it
